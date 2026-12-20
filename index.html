@@ -1,0 +1,231 @@
+
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123c30">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Frallkollen</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f3;color:#19352b;font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif}
+header{background:#123c30;color:white;padding:28px 20px}
+header h1{margin:0;font-size:30px}
+header p{opacity:.75;margin:8px 0 0}
+main{max-width:760px;margin:auto;padding:16px}
+.card{background:white;border-radius:18px;padding:18px;margin-bottom:14px;box-shadow:0 3px 15px #00000008}
+h2{font-size:19px;margin:0 0 15px}
+h3{margin:0 0 14px;font-size:17px}
+label{font-size:12px;color:#61736b;display:block;margin-bottom:6px}
+input,select,button{font:inherit}
+input,select{width:100%;padding:12px;border:1px solid #d5dfda;border-radius:10px;background:white;color:#19352b;min-width:0}
+input[type=number]{font-size:18px;text-align:center}
+button{border:0;border-radius:10px;padding:13px;cursor:pointer;background:#16734c;color:white;font-weight:600}
+button.secondary{background:#e8f0eb;color:#19352b}
+button.danger{background:#fce8e8;color:#a52b2b}
+.full{width:100%;margin-top:10px}
+nav{display:flex;gap:7px;margin-bottom:16px;overflow:auto}
+nav button{flex:1;white-space:nowrap;font-size:13px}
+nav button.active{background:#123c30;color:white}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.summary{background:#123c30;color:white}
+.summary label{color:#c3d9ce}
+.big{font-size:32px;font-weight:750}
+.result{margin-top:14px;padding:12px;background:#e6f4eb;color:#14633e;border-radius:10px;font-weight:700}
+.muted{color:#61736b;font-size:13px}
+.line{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.done{opacity:.5;text-decoration:line-through}
+.counter{display:flex;gap:5px}
+.counter button{padding:10px}
+.counter input{flex:1}
+table{width:100%;border-collapse:collapse}
+td,th{padding:9px 5px;text-align:left;border-bottom:1px solid #e4ebe7;font-size:13px}
+td input{padding:8px;min-width:52px}
+.scroll{overflow-x:auto}
+small{display:block;text-align:center;color:#61736b;padding:15px}
+</style>
+</head>
+<body>
+<header>
+<h1>🥪 Frallkollen</h1>
+<p>Inventering & produktionsplanering</p>
+</header>
+<main>
+<div class="card">
+<label>Produktionsdatum</label>
+<input type="date" id="date" onchange="render()">
+</div>
+<nav id="nav"></nav>
+<div id="app"></div>
+<small>Frallkollen · Version 1.0</small>
+</main>
+<script>
+const days=["Måndag","Tisdag","Onsdag","Torsdag","Fredag","Lördag","Söndag"];
+const key="frallkollen-v1";
+let data;
+try{data=JSON.parse(localStorage.getItem(key))}catch(e){}
+if(!data || !Array.isArray(data.products)){
+data={
+products:[
+{id:"1",name:"Ost & skinka",targets:[20,20,20,20,20,20,20]},
+{id:"2",name:"Ost",targets:[15,15,15,15,15,15,15]},
+{id:"3",name:"Kyckling",targets:[12,12,12,12,12,12,12]},
+{id:"4",name:"Salami",targets:[10,10,10,10,10,10,10]},
+{id:"5",name:"Räkor",targets:[8,8,8,8,8,8,8]}
+],
+records:{}
+};
+}
+let tab="Inventering";
+const dateInput=document.getElementById("date");
+const now=new Date();
+dateInput.value=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+function save(){
+try{localStorage.setItem(key,JSON.stringify(data))}
+catch(e){alert("Kunde inte spara informationen på enheten.")}
+}
+function esc(s){
+return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function number(v){
+return Math.max(0,Math.floor(Number(v)||0));
+}
+function date(){return dateInput.value}
+function day(){
+return (new Date(date()+"T12:00:00").getDay()+6)%7;
+}
+function record(p){
+data.records[date()] ||= {};
+data.records[date()][p.id] ||= {stock:null,target:null,done:false};
+return data.records[date()][p.id];
+}
+function target(p){
+return record(p).target ?? p.targets[day()] ?? 0;
+}
+function bake(p){
+const r=record(p);
+return r.stock===null?null:Math.max(0,target(p)-r.stock);
+}
+function change(id,field,value){
+const p=data.products.find(p=>p.id===id);
+const r=record(p);
+r[field]=value===""?null:number(value);
+r.done=false;
+save();render();
+}
+function step(id,n){
+const p=data.products.find(p=>p.id===id);
+change(id,"stock",Math.max(0,(record(p).stock??0)+n));
+}
+function switchTab(t){tab=t;render()}
+function summary(){
+let counted=data.products.filter(p=>bake(p)!==null).length;
+let total=data.products.reduce((s,p)=>s+(bake(p)||0),0);
+let remaining=data.products.reduce((s,p)=>s+(record(p).done?0:bake(p)||0),0);
+return `<div class="card summary">
+<h2>${days[day()]} · Dagens produktion</h2>
+<div class="grid">
+<div><label>Totalt att baka</label><div class="big">${total} st</div></div>
+<div><label>Kvar att baka</label><div class="big">${remaining} st</div></div>
+</div>
+<p>${counted} av ${data.products.length} produkter räknade</p>
+</div>`;
+}
+function inventory(){
+return summary()+data.products.map(p=>{
+const r=record(p);
+const b=bake(p);
+return `<div class="card">
+<h3>${esc(p.name)}</h3>
+<div class="grid">
+<div><label>Rekommenderat antal</label>
+<input type="number" min="0" inputmode="numeric" value="${target(p)}" onchange="change('${p.id}','target',this.value)"></div>
+<div><label>Kvar i kylen</label>
+<div class="counter">
+<button class="secondary" onclick="step('${p.id}',-1)">−</button>
+<input type="number" min="0" inputmode="numeric" placeholder="–" value="${r.stock??""}" onchange="change('${p.id}','stock',this.value)">
+<button class="secondary" onclick="step('${p.id}',1)">+</button>
+</div></div></div>
+<div class="result">${b===null?"Ej inventerad":b===0?"Ingen bakning behövs":"Baka "+b+" st"}</div>
+</div>`;
+}).join("")+`<button class="full" onclick="switchTab('Bakningslista')">Visa bakningslista →</button>`;
+}
+function toggle(id){
+const p=data.products.find(p=>p.id===id);
+record(p).done=!record(p).done;
+save();render();
+}
+function baking(){
+const list=data.products.filter(p=>bake(p)>0);
+return summary()+`<div class="card">
+<h2>Bakningslista</h2>
+<p class="muted">Bocka av varje produkt när den är färdig.</p>
+${list.length?list.map(p=>`<div class="line" style="padding:14px 0;border-bottom:1px solid #eee">
+<div class="${record(p).done?'done':''}"><strong>${esc(p.name)}</strong><br>${bake(p)} st</div>
+<button class="${record(p).done?'secondary':''}" onclick="toggle('${p.id}')">${record(p).done?'✓ Klar':'Markera klar'}</button>
+</div>`).join(""):"Inga produkter att baka bland de inventerade."}
+<button class="full" onclick="copyList()">Kopiera bakningslista</button>
+</div>`;
+}
+async function copyList(){
+const text="Bakningslista "+date()+"\n"+data.products.map(p=>p.name+": "+(bake(p)===null?"Ej inventerad":bake(p)+" st"+(record(p).done?" ✓":""))).join("\n");
+try{await navigator.clipboard.writeText(text);alert("Listan har kopierats!")}
+catch(e){prompt("Kopiera listan:",text)}
+}
+function setTarget(id,d,v){
+data.products.find(p=>p.id===id).targets[d]=number(v);
+save();
+}
+function planning(){
+return `<div class="card"><h2>Veckoplanering</h2>
+<p class="muted">Ange rekommenderat antal för varje veckodag. Dagens individuella ändringar har företräde.</p>
+<div class="scroll"><table>
+<tr><th>Produkt</th>${days.map(d=>`<th>${d.slice(0,3)}</th>`).join("")}</tr>
+${data.products.map(p=>`<tr><td>${esc(p.name)}</td>${days.map((d,i)=>`<td><input type="number" min="0" value="${p.targets[i]??0}" onchange="setTarget('${p.id}',${i},this.value)"></td>`).join("")}</tr>`).join("")}
+</table></div><p class="muted">Ändringar sparas automatiskt.</p></div>`;
+}
+function addProduct(){
+const name=document.getElementById("newName").value.trim();
+if(!name)return;
+data.products.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),name,targets:Array(7).fill(0)});
+save();render();
+}
+function rename(id,name){
+if(!name.trim()){render();return}
+data.products.find(p=>p.id===id).name=name.trim();
+save();
+}
+function removeProduct(id){
+if(!confirm("Ta bort produkten från produktlistan?"))return;
+data.products=data.products.filter(p=>p.id!==id);
+save();render();
+}
+function products(){
+return `<div class="card"><h2>Hantera produkter</h2>
+${data.products.map(p=>`<div class="line" style="margin-bottom:12px">
+<input value="${esc(p.name)}" onchange="rename('${p.id}',this.value)">
+<button class="danger" onclick="removeProduct('${p.id}')">Ta bort</button>
+</div>`).join("")}
+<label>Ny produkt</label>
+<input id="newName" placeholder="Produktens namn">
+<button class="full" onclick="addProduct()">+ Lägg till produkt</button>
+</div>
+<div class="card"><h2>Inventering</h2>
+<button class="danger full" onclick="resetDay()">Nollställ dagens inventering</button>
+</div>`;
+}
+function resetDay(){
+if(!confirm("Vill du radera inventeringen för valt datum?"))return;
+delete data.records[date()];
+save();render();
+}
+function render(){
+if(!dateInput.value)return;
+document.getElementById("nav").innerHTML=["Inventering","Bakningslista","Veckoplan","Produkter"].map(t=>`<button class="secondary ${tab===t?'active':''}" onclick="switchTab('${t}')">${t}</button>`).join("");
+document.getElementById("app").innerHTML=tab==="Inventering"?inventory():tab==="Bakningslista"?baking():tab==="Veckoplan"?planning():products();
+}
+render();
+</script>
+</body>
+</html>
